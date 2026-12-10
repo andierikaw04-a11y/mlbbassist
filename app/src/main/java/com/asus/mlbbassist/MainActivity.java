@@ -195,31 +195,53 @@ public class MainActivity extends AppCompatActivity {
         updateStatusLabel();
     }
 
+    // Mengatur tampilan berdasarkan provider yang dipilih
     private void updateProviderVisibility() {
-        String provider = spinnerProvider.getText().toString();
+        boolean useGroq =
+                spinnerProvider.getText().toString().equals("Groq");
 
-        boolean useGroq = provider.equals("Groq");
+        int groqVisibility;
+        int geminiVisibility;
 
-        etGroqKey.setVisibility(
-                useGroq ? android.view.View.VISIBLE : android.view.View.GONE
-        );
-
-        if (etGroqKey.getParent() instanceof android.view.View) {
-            android.view.View parent =
-                    (android.view.View) etGroqKey.getParent();
-
-            parent.setVisibility(
-                    useGroq ? android.view.View.VISIBLE : android.view.View.GONE
-            );
+        if (useGroq) {
+            groqVisibility = android.view.View.VISIBLE;
+            geminiVisibility = android.view.View.GONE;
+        } else {
+            groqVisibility = android.view.View.GONE;
+            geminiVisibility = android.view.View.VISIBLE;
         }
 
-        spinnerModel.setVisibility(
-                useGroq ? android.view.View.GONE : android.view.View.VISIBLE
-        );
+        // Konfigurasi Groq
+        findViewById(R.id.tvGroqTitle)
+                .setVisibility(groqVisibility);
 
-        spinnerKeySelection.setVisibility(
-                useGroq ? android.view.View.GONE : android.view.View.VISIBLE
-        );
+        findViewById(R.id.layoutGroqKey)
+                .setVisibility(groqVisibility);
+
+        // Konfigurasi Gemini
+        findViewById(R.id.tvGeminiTitle)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.layoutKey1)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.layoutKey2)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.layoutKey3)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.tvActiveKeyTitle)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.layoutKeySelection)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.tvModelTitle)
+                .setVisibility(geminiVisibility);
+
+        findViewById(R.id.layoutModel)
+                .setVisibility(geminiVisibility);
     }
 
     private void saveData() {
@@ -299,6 +321,7 @@ public class MainActivity extends AppCompatActivity {
 
         String provider = keyManager.getProvider();
 
+        // Tes koneksi Groq
         if (provider.equals("Groq")) {
             if (!keyManager.isGroqKeySet()) {
                 tvStatus.setText("Groq API Key belum diisi.");
@@ -349,6 +372,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        // Tes koneksi Gemini
         if (!keyManager.areKeysSet()) {
             tvStatus.setText("Gemini API Key belum diisi.");
 
@@ -508,7 +532,6 @@ public class MainActivity extends AppCompatActivity {
                         Toast.LENGTH_SHORT
                 ).show();
             }
-
         } else if (requestCode == REQUEST_MEDIA_PROJECTION) {
             if (resultCode == RESULT_OK && data != null) {
                 startOverlayService(resultCode, data);
@@ -537,7 +560,9 @@ public class MainActivity extends AppCompatActivity {
         if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
             if (grantResults.length > 0
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+
                 requestScreenCapture();
+
             } else {
                 Toast.makeText(
                         this,
