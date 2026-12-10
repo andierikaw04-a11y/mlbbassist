@@ -68,7 +68,10 @@ public class GroqHelper {
 
                 JSONObject message = new JSONObject();
                 message.put("role", "user");
-                message.put("content", "Reply with: Groq connection successful");
+                message.put(
+                        "content",
+                        "Reply with: Groq connection successful"
+                );
 
                 JSONArray messages = new JSONArray();
                 messages.put(message);
@@ -99,12 +102,7 @@ public class GroqHelper {
 
             } catch (Exception e) {
 
-                String error = e.getMessage();
-                boolean rateLimit = isRateLimitError(error);
-
-                mainHandler.post(() ->
-                        callback.onError(error, rateLimit)
-                );
+                sendError(callback, e);
             }
         });
     }
@@ -154,12 +152,16 @@ public class GroqHelper {
 
                 JSONObject heroData = parseJson(heroText);
 
-                String heroName = heroData.optString("hero_name", "");
-                String heroSlug = heroData.optString("hero_slug", "");
+                String heroName =
+                        heroData.optString("hero_name", "");
+
+                String heroSlug =
+                        heroData.optString("hero_slug", "");
 
                 if (heroSlug.isEmpty()) {
                     throw new Exception(
-                            "Groq could not identify the hero. Please try another screenshot."
+                            "Groq could not identify the hero. " +
+                            "Please try another screenshot."
                     );
                 }
 
@@ -421,6 +423,7 @@ public class GroqHelper {
                 String message = responseText;
 
                 try {
+
                     JSONObject errorJson =
                             new JSONObject(responseText);
 
@@ -577,7 +580,8 @@ public class GroqHelper {
     // NORMALIZE ANALYSIS
     // ==========================================
 
-    private void normalizeAnalysis(JSONObject json) {
+    private void normalizeAnalysis(JSONObject json)
+            throws Exception {
 
         if (!json.has("player_status")) {
             json.put("player_status", new JSONObject());
@@ -600,11 +604,13 @@ public class GroqHelper {
 
         if (build == null) {
 
-            Object buildObject = json.opt("recommended_build");
+            Object buildObject =
+                    json.opt("recommended_build");
 
             if (buildObject instanceof String) {
 
                 try {
+
                     build = new JSONObject(
                             (String) buildObject
                     );
@@ -612,11 +618,13 @@ public class GroqHelper {
                     json.put("recommended_build", build);
 
                 } catch (Exception ignored) {
+
                     build = new JSONObject();
                     json.put("recommended_build", build);
                 }
 
             } else {
+
                 build = new JSONObject();
                 json.put("recommended_build", build);
             }
@@ -663,8 +671,10 @@ public class GroqHelper {
 
         String lower = error.toLowerCase();
 
-        return lower.contains("rate limit")
+        return lower.contains("rate_limit")
+                || lower.contains("rate limit")
                 || lower.contains("429")
-                || lower.contains("quota");
+                || lower.contains("quota")
+                || lower.contains("too many requests");
     }
 }
