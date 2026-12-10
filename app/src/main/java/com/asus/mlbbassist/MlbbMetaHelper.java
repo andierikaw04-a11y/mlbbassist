@@ -5,6 +5,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -16,9 +19,7 @@ import java.util.concurrent.Executors;
 public class MlbbMetaHelper {
 
     private static final String TAG = "MlbbMetaHelper";
-
-    private static final String API =
-            "https://mlbbdex.com/api/v1";
+    private static final String API = "https://mlbbdex.com/api/v1";
 
     private static final ExecutorService executor =
             Executors.newSingleThreadExecutor();
@@ -31,142 +32,185 @@ public class MlbbMetaHelper {
         void onError(String error);
     }
 
-    // Get general hero rankings
     public static void fetchRankings(Callback callback) {
-        executor.execute(() -> {
-            try {
-                String data = getJson(API + "/rankings");
-
-                mainHandler.post(() ->
-                        callback.onSuccess(data));
-
-            } catch (Exception e) {
-                Log.e(TAG, "Ranking error", e);
-
-                mainHandler.post(() ->
-                        callback.onError(e.getMessage()));
-            }
-        });
+        executeRequest(API + "/rankings", callback);
     }
 
-    // Get hero profile
     public static void fetchHero(
             String heroSlug,
             Callback callback) {
 
-        executor.execute(() -> {
-            try {
-                validateSlug(heroSlug);
+        try {
+            validateSlug(heroSlug);
+        } catch (Exception e) {
+            callback.onError(e.getMessage());
+            return;
+        }
 
-                String data = getJson(
-                        API + "/heroes/" + heroSlug
-                );
-
-                mainHandler.post(() ->
-                        callback.onSuccess(data));
-
-            } catch (Exception e) {
-                Log.e(TAG, "Hero error", e);
-
-                mainHandler.post(() ->
-                        callback.onError(e.getMessage()));
-            }
-        });
+        executeRequest(API + "/heroes/" + heroSlug, callback);
     }
 
-    // Get hero builds and counters
+    /*
+     * Mengambil build dan counter khusus rank Epic.
+     * Build disimpan berdasarkan lane.
+     */
     public static void fetchHeroMeta(
             String heroSlug,
             Callback callback) {
 
+        try {
+            validateSlug(heroSlug);
+        } catch (Exception e) {
+            callback.onError(e.getMessage());
+            return;
+        }
+
         executor.execute(() -> {
             try {
-                validateSlug(heroSlug);
-
-                String builds = getJson(
-                        API + "/heroes/"
-                        + heroSlug + "/builds"
+                String buildsResponse = getJson(
+                        API + "/heroes/" + heroSlug + "/builds"
                 );
 
-                String counters = getJson(
-                        API + "/heroes/"
-                        + heroSlug + "/counters"
+                String countersResponse = getJson(
+                        API + "/heroes/" + heroSlug + "/counters"
                 );
 
-                String result =
-                        "{\n" +
-                        "\"rank_priority\":\"Epic\",\n" +
-                        "\"hero\":\"" + heroSlug + "\",\n" +
-                        "\"builds\":" + builds + ",\n" +
-                        "\"counters\":" + counters + "\n" +
-                        "}";
+                JSONObject buildsRoot =
+                        new JSONObject(buildsResponse);
+
+                JSONObject countersRoot =
+                        new JSONObject(countersResponse);
+
+                JSONObject buildsData =
+                        buildsRoot.optJSONObject("data");
+
+                JSONObject countersData =
+                        countersRoot.optJSONObject("data");
+
+                if (buildsData == null || countersData == null) {
+                    throw new Exception(
+                            "Struktur data meta tidak ditemukan."
+                    );
+                }
+
+                // Ambil build Epic dari setiap lane.
+                JSONObject epicBuilds = new JSONObject();
+
+                String[] lanes = {
+                        "Exp", "Gold", "Jungle", "Mid", "Roam"
+                };
+
+                for (String lane : lanes) {
+                    JSONObject laneData =
+                            buildsData.optJSONObject(lane);
+
+                    if (laneData != null) {
+                        JSONArray epic =
+                                laneData.optJSONArray("epic");
+
+                        if (epic != null) {
+                            epicBuilds.put(lane, epic);
+                        }
+                    }
+                }
+
+                // Ambil counter Epic.
+                JSONObject epicCounters =
+                        countersData.optJSONObject("epic");
+
+                if (epicCounters == null) {
+                    throw new Exception(
+                            "Data counter Epic tidak tersedia."
+                    );
+                }
+
+                JSONObject result = new JSONObject();
+
+                result.put("hero", heroSlug);
+                result.put("rank", "epic");
+                result.put("builds_epic", epicBuilds);
+                result.put("counters_epic", epicCounters);
+
+                // Informasi atribusi sumber.
+                JSONObject source = new JSONObject();
+                source.put("name", "MLBBDex");
+                source.put("url", "https://mlbbdex.com");
+                source.put(
+                        "underlying_data",
+                        "Mobile Legends Wiki, CC BY-SA"
+                );
+
+                result.put("source", source);
+
+                String finalData = result.toString();
+
+                Log.d(TAG, "Epic meta loaded: " + finalData);
 
                 mainHandler.post(() ->
-                        callback.onSuccess(result));
+                        callback.onSuccess(finalData));
 
             } catch (Exception e) {
                 Log.e(TAG, "Hero meta error", e);
 
+                String message = e.getMessage();
+
                 mainHandler.post(() ->
-                        callback.onError(e.getMessage()));
+                        callback.onError(
+                                message != null
+                                        ? message
+                                        : "Gagal mengambil data meta."
+                        ));
             }
         });
     }
 
-    // Get latest patch list
     public static void fetchPatches(Callback callback) {
-        executor.execute(() -> {
-            try {
-                String data = getJson(
-                        API + "/patches"
-                );
-
-                mainHandler.post(() ->
-                        callback.onSuccess(data));
-
-            } catch (Exception e) {
-                Log.e(TAG, "Patch error", e);
-
-                mainHandler.post(() ->
-                        callback.onError(e.getMessage()));
-            }
-        });
+        executeRequest(API + "/patches", callback);
     }
 
-    // Get item database
     public static void fetchItems(Callback callback) {
+        executeRequest(
+                API + "/items?locale=id",
+                callback
+        );
+    }
+
+    private static void executeRequest(
+            String url,
+            Callback callback) {
+
         executor.execute(() -> {
             try {
-                String data = getJson(
-                        API + "/items?locale=id"
-                );
+                String data = getJson(url);
 
                 mainHandler.post(() ->
                         callback.onSuccess(data));
 
             } catch (Exception e) {
-                Log.e(TAG, "Items error", e);
+                Log.e(TAG, "Request error", e);
+
+                String message = e.getMessage();
 
                 mainHandler.post(() ->
-                        callback.onError(e.getMessage()));
+                        callback.onError(
+                                message != null
+                                        ? message
+                                        : "Gagal menghubungi server meta."
+                        ));
             }
         });
     }
 
-    // Validate hero slug
     private static void validateSlug(String slug)
             throws Exception {
 
         if (slug == null ||
                 !slug.matches("[a-z0-9-]+")) {
 
-            throw new Exception(
-                    "Invalid hero slug"
-            );
+            throw new Exception("Invalid hero slug.");
         }
     }
 
-    // HTTP GET request
     private static String getJson(String urlString)
             throws Exception {
 
@@ -195,24 +239,21 @@ public class MlbbMetaHelper {
                 );
             }
 
-            BufferedReader reader =
-                    new BufferedReader(
-                            new InputStreamReader(
-                                    connection.getInputStream(),
-                                    StandardCharsets.UTF_8
-                            )
-                    );
+            StringBuilder result = new StringBuilder();
 
-            StringBuilder result =
-                    new StringBuilder();
+            try (BufferedReader reader =
+                         new BufferedReader(
+                                 new InputStreamReader(
+                                         connection.getInputStream(),
+                                         StandardCharsets.UTF_8
+                                 ))) {
 
-            String line;
+                String line;
 
-            while ((line = reader.readLine()) != null) {
-                result.append(line);
+                while ((line = reader.readLine()) != null) {
+                    result.append(line);
+                }
             }
-
-            reader.close();
 
             return result.toString();
 
