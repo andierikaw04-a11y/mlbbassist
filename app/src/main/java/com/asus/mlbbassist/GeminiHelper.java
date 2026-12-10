@@ -12,8 +12,12 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -45,7 +49,10 @@ public class GeminiHelper {
         long startTime = System.currentTimeMillis();
 
         if (bitmap == null) {
-            callback.onError("Screenshot tidak ditemukan.", false);
+            callback.onError(
+                    "Screenshot tidak ditemukan.",
+                    false
+            );
             return;
         }
 
@@ -125,7 +132,7 @@ public class GeminiHelper {
                 "You are an expert Mobile Legends Bang Bang coach.\n" +
                 "Analyze this Mobile Legends scoreboard screenshot.\n\n" +
 
-                "First determine whether this is a valid in-game " +
+                "Determine whether this is a valid in-game " +
                 "scoreboard showing players, heroes, KDA or items.\n\n" +
 
                 "If it is NOT a valid scoreboard, output exactly:\n" +
@@ -133,13 +140,13 @@ public class GeminiHelper {
 
                 "If valid, identify the user's hero.\n" +
 
-                (username == null || username.isEmpty()
+                (username == null || username.trim().isEmpty()
                         ? "Find the gold-highlighted row or YOU indicator.\n"
                         : "The user's username is '" + username +
                           "'. Identify that player's row.\n") +
 
                 "Identify the hero's official English name.\n" +
-                "Also provide its MLBBDex API slug in lowercase, " +
+                "Provide its MLBBDex API slug in lowercase, " +
                 "using hyphens instead of spaces.\n\n" +
 
                 "Return ONLY valid JSON. No markdown.\n\n" +
@@ -150,13 +157,13 @@ public class GeminiHelper {
                 "    \"kda\": \"0/0/0\"\n" +
                 "  },\n" +
                 "  \"hero_slug\": \"hero-slug\",\n" +
-                "  \"top_threats\": [\"Enemy 1\", \"Enemy 2\"],\n" +
+                "  \"top_threats\": [],\n" +
                 "  \"recommended_build\": {\n" +
-                "    \"counter_items\": [\"Item 1\", \"Item 2\"],\n" +
-                "    \"damage_items\": \"Item\",\n" +
-                "    \"reasoning\": \"Reason\"\n" +
+                "    \"counter_items\": [],\n" +
+                "    \"damage_items\": \"\",\n" +
+                "    \"reasoning\": \"\"\n" +
                 "  },\n" +
-                "  \"teamfight_strategy\": \"Short strategy\"\n" +
+                "  \"teamfight_strategy\": \"\"\n" +
                 "}\n\n" +
 
                 "Do not invent a hero if the screenshot is unclear.";
@@ -202,12 +209,11 @@ public class GeminiHelper {
                                 firstAnalysis.optString(
                                         "hero_slug",
                                         ""
-                                ).trim().toLowerCase();
+                                ).trim().toLowerCase(Locale.ROOT);
 
-                        // Fallback: create slug from hero name.
                         if (heroSlug.isEmpty() && !heroName.isEmpty()) {
                             heroSlug = heroName
-                                    .toLowerCase()
+                                    .toLowerCase(Locale.ROOT)
                                     .replaceAll("[^a-z0-9]+", "-")
                                     .replaceAll("^-|-$", "");
                         }
@@ -215,14 +221,9 @@ public class GeminiHelper {
                         if (heroSlug.isEmpty() ||
                                 !heroSlug.matches("[a-z0-9-]+")) {
 
-                            Log.w(
-                                    TAG,
-                                    "Hero slug invalid. Using initial analysis."
-                            );
-
-                            callback.onSuccess(
-                                    normalizeAnalysis(firstAnalysis),
-                                    System.currentTimeMillis() - startTime
+                            callback.onError(
+                                    "Hero tidak berhasil dikenali.",
+                                    false
                             );
                             return;
                         }
@@ -250,7 +251,7 @@ public class GeminiHelper {
     }
 
     // ==========================================
-    // STAGE 2: FETCH EPIC META
+    // STAGE 2: FETCH EPIC META AND ITEM CATALOG
     // ==========================================
 
     private void fetchMetaAndFinalize(
@@ -267,69 +268,96 @@ public class GeminiHelper {
                     @Override
                     public void onSuccess(String metaData) {
 
-                        Log.d(TAG, "Epic meta received.");
+                        try {
+                            Set<String> validItems =
+                                    extractValidItems(metaData);
 
-                        String prompt = buildFinalPrompt(
-                                firstAnalysis,
-                                metaData
-                        );
+                            if (validItems.isEmpty()) {
+                                throw new Exception(
+                                        "Katalog item terbaru kosong."
+                                );
+                            }
 
-                        generateWithRetry(
-                                bitmap,
-                                prompt,
-                                0,
-                                new TextCallback() {
+                            Log.d(
+                                    TAG,
+                                    "Current item catalog loaded: " +
+                                            validItems.size()
+                            );
 
-                                    @Override
-                                    public void onSuccess(String result) {
+                            String prompt = buildFinalPrompt(
+                                    firstAnalysis,
+                                    metaData,
+                                    validItems
+                            );
 
-                                        if (isInvalidImage(result)) {
-                                            callback.onSuccess(
-                                                    "INVALID_IMAGE",
-                                                    System.currentTimeMillis()
-                                                            - startTime
-                                            );
-                                            return;
+                            generateWithRetry(
+                                    bitmap,
+                                    prompt,
+                                    0,
+                                    new TextCallback() {
+
+                                        @Override
+                                        public void onSuccess(String result) {
+
+                                            if (isInvalidImage(result)) {
+                                                callback.onSuccess(
+                                                        "INVALID_IMAGE",
+                                                        System.currentTimeMillis()
+                                                                - startTime
+                                                );
+                                                return;
+                                            }
+
+                                            try {
+                                                JSONObject finalJson =
+                                                        parseJson(result);
+
+                                                callback.onSuccess(
+                                                        normalizeAnalysis(
+                                                                finalJson,
+                                                                validItems
+                                                        ),
+                                                        System.currentTimeMillis()
+                                                                - startTime
+                                                );
+
+                                            } catch (Exception e) {
+
+                                                Log.e(
+                                                        TAG,
+                                                        "Final JSON parsing failed",
+                                                        e
+                                                );
+
+                                                callback.onError(
+                                                        "Format hasil analisis Gemini tidak valid: " +
+                                                                getErrorMessage(e),
+                                                        false
+                                                );
+                                            }
                                         }
 
-                                        try {
-                                            JSONObject finalJson =
-                                                    parseJson(result);
+                                        @Override
+                                        public void onError(
+                                                String error,
+                                                boolean isRateLimit) {
 
-                                            callback.onSuccess(
-                                                    normalizeAnalysis(finalJson),
-                                                    System.currentTimeMillis()
-                                                            - startTime
-                                            );
-
-                                        } catch (Exception e) {
-
-                                            Log.e(
-                                                    TAG,
-                                                    "Final JSON parsing failed",
-                                                    e
-                                            );
-
-                                            callback.onSuccess(
-                                                    normalizeAnalysis(firstAnalysis),
-                                                    System.currentTimeMillis()
-                                                            - startTime
+                                            callback.onError(
+                                                    error,
+                                                    isRateLimit
                                             );
                                         }
                                     }
+                            );
 
-                                    @Override
-                                    public void onError(
-                                            String error,
-                                            boolean isRateLimit) {
+                        } catch (Exception e) {
+                            Log.e(TAG, "Meta validation error", e);
 
-                                        callback.onError(
-                                                error,
-                                                isRateLimit
-                                        );
-                                    }
-                                }
-                        );
+                            callback.onError(
+                                    getErrorMessage(e),
+                                    false
+                            );
+                        }
                     }
 
                     @Override
@@ -337,10 +365,12 @@ public class GeminiHelper {
 
                         Log.e(TAG, "Meta API unavailable: " + error);
 
-                        // Keep the first analysis if meta API fails.
-                        callback.onSuccess(
-                                normalizeAnalysis(firstAnalysis),
-                                System.currentTimeMillis() - startTime
+                        callback.onError(
+                                "Data MLBBDex gagal diambil. " +
+                                        "Analisis dihentikan agar tidak " +
+                                        "merekomendasikan item yang belum terverifikasi. " +
+                                        error,
+                                false
                         );
                     }
                 }
@@ -353,56 +383,67 @@ public class GeminiHelper {
 
     private String buildFinalPrompt(
             JSONObject firstAnalysis,
-            String metaData) {
+            String metaData,
+            Set<String> validItems) {
+
+        StringBuilder itemList = new StringBuilder();
+
+        for (String item : validItems) {
+            itemList.append("- ")
+                    .append(item)
+                    .append("\n");
+        }
 
         return
                 "You are an expert Mobile Legends Bang Bang coach.\n\n" +
 
                 "Analyze the provided scoreboard screenshot.\n\n" +
 
-                "Initial hero identification and analysis:\n" +
+                "INITIAL HERO IDENTIFICATION:\n" +
                 firstAnalysis.toString() + "\n\n" +
 
                 "REAL HERO META DATA FROM MLBBDex:\n" +
                 metaData + "\n\n" +
 
+                "CURRENT VERIFIED SHOP ITEM CATALOG:\n" +
+                itemList.toString() + "\n" +
+
                 "IMPORTANT RANK RULE:\n" +
                 "The user's rank is EPIC.\n" +
                 "Use ONLY builds_epic and counters_epic.\n" +
-                "Do not use data from other ranks.\n\n" +
+                "Never use data from other ranks.\n\n" +
+
+                "IMPORTANT ITEM RULES:\n" +
+                "1. Every recommended item MUST exactly match " +
+                "one name in CURRENT VERIFIED SHOP ITEM CATALOG.\n" +
+                "2. Never recommend an item that is not in that catalog.\n" +
+                "3. Never use removed or outdated item names.\n" +
+                "4. Winter Truncheon is an outdated name. " +
+                "Use Winter Crown only if it fits the situation.\n" +
+                "5. Athena's Shield is an outdated name. " +
+                "Use Valkyrie's Shield only if it fits the situation.\n" +
+                "6. Necklace of Durance is removed. Its anti-heal " +
+                "effect was incorporated into Glowing Wand. " +
+                "Recommend Glowing Wand only when its current effect " +
+                "and the match situation make it appropriate.\n" +
+                "7. Do not automatically replace an old item with " +
+                "another item if their functions are different.\n" +
+                "8. If no verified item fits, return an empty string " +
+                "or an empty array instead of inventing an item.\n\n" +
 
                 "ANALYSIS INSTRUCTIONS:\n" +
-
                 "1. Keep the user's hero and KDA accurate.\n" +
-
                 "2. Analyze the enemy team composition and scoreboard.\n" +
-
-                "3. Use counters_epic.weak to understand which heroes " +
-                "statistically counter the user's hero in Epic rank.\n" +
-
-                "4. Compare those counters with the actual enemy heroes " +
-                "visible in the screenshot. Do not list heroes that are " +
-                "not on the enemy team as immediate threats.\n" +
-
+                "3. Use counters_epic to identify statistical counters.\n" +
+                "4. Compare counters with actual enemy heroes visible " +
+                "in the screenshot. Do not list absent heroes as threats.\n" +
                 "5. Recommend two situational counter items based on " +
-                "enemy damage, healing, sustain, attack speed and " +
-                "crowd control.\n" +
-
-                "6. Use builds_epic as a reference for the user's hero. " +
-                "Consider the available lane builds and their items.\n" +
-
-                "7. Recommend damage_items based on the hero and match.\n" +
-
-                "8. Explain why the recommended items work together.\n" +
-
-                "9. Give a practical teamfight strategy based on the " +
-                "enemy composition and scoreboard.\n\n" +
-
-                "Never invent item names or claim an item appears in " +
-                "the API if it does not.\n" +
-
-                "If the API lacks information, use your MLBB knowledge " +
-                "and reason from the screenshot.\n\n" +
+                "enemy damage, healing, sustain, attack speed and CC.\n" +
+                "6. Use builds_epic as a reference for the user's hero " +
+                "and available lane.\n" +
+                "7. Recommend one damage_items entry if appropriate.\n" +
+                "8. Explain why the selected items work together.\n" +
+                "9. Give a practical teamfight strategy.\n\n" +
 
                 "Return ONLY valid JSON. No markdown.\n\n" +
 
@@ -413,14 +454,14 @@ public class GeminiHelper {
                 "  },\n" +
                 "  \"top_threats\": [\"Enemy Hero 1\", \"Enemy Hero 2\"],\n" +
                 "  \"recommended_build\": {\n" +
-                "    \"counter_items\": [\"Item 1\", \"Item 2\"],\n" +
-                "    \"damage_items\": \"Item\",\n" +
+                "    \"counter_items\": [\"Exact Catalog Item 1\", \"Exact Catalog Item 2\"],\n" +
+                "    \"damage_items\": \"Exact Catalog Item\",\n" +
                 "    \"reasoning\": \"Explain why these items work together.\"\n" +
                 "  },\n" +
                 "  \"teamfight_strategy\": \"string\"\n" +
                 "}\n\n" +
 
-                "At the end of teamfight_strategy, include this source " +
+                "At the end of teamfight_strategy, include source " +
                 "attribution: MLBBDex, based on Mobile Legends Wiki " +
                 "(CC BY-SA).";
     }
@@ -438,11 +479,11 @@ public class GeminiHelper {
         String key = keyManager.getActiveKey();
         String modelName = keyManager.getModel();
 
-        if (key == null || key.isEmpty()) {
-
-            keyManager.rotateKey();
+        if (key == null || key.trim().isEmpty()) {
 
             if (retryCount < 3) {
+                keyManager.rotateKey();
+
                 generateWithRetry(
                         bitmap,
                         prompt,
@@ -499,8 +540,6 @@ public class GeminiHelper {
                                 return;
                             }
 
-                            Log.d(TAG, "Gemini response: " + responseText);
-
                             callback.onSuccess(responseText);
                         }
 
@@ -512,23 +551,24 @@ public class GeminiHelper {
                             String error = getErrorMessage(t);
                             boolean rateLimit = isRateLimitError(t);
 
-                            if (rateLimit) {
+                            if (rateLimit && retryCount < 3) {
 
                                 keyManager.rotateKey();
 
-                                if (retryCount < 3) {
-                                    generateWithRetry(
-                                            bitmap,
-                                            prompt,
-                                            retryCount + 1,
-                                            callback
-                                    );
-                                } else {
-                                    callback.onError(
-                                            "All keys exhausted or rate limited.",
-                                            true
-                                    );
-                                }
+                                generateWithRetry(
+                                        bitmap,
+                                        prompt,
+                                        retryCount + 1,
+                                        callback
+                                );
+
+                            } else if (rateLimit) {
+
+                                callback.onError(
+                                        "All available keys are rate limited. " +
+                                                "Check your Google AI Studio quota.",
+                                        true
+                                );
 
                             } else {
                                 callback.onError(error, false);
@@ -550,6 +590,81 @@ public class GeminiHelper {
     }
 
     // ==========================================
+    // CURRENT ITEM VALIDATION
+    // ==========================================
+
+    private Set<String> extractValidItems(String metaData)
+            throws Exception {
+
+        JSONObject meta = new JSONObject(metaData);
+
+        JSONArray items = meta.optJSONArray("current_items");
+
+        if (items == null) {
+            throw new Exception(
+                    "Daftar current_items tidak ditemukan."
+            );
+        }
+
+        Set<String> validItems = new HashSet<>();
+
+        for (int i = 0; i < items.length(); i++) {
+            String name = items.optString(i, "").trim();
+
+            if (!name.isEmpty()) {
+                validItems.add(name);
+            }
+        }
+
+        return validItems;
+    }
+
+    private String findExactItem(
+            String candidate,
+            Set<String> validItems) {
+
+        if (candidate == null || candidate.trim().isEmpty()) {
+            return "";
+        }
+
+        String cleaned = candidate.trim();
+
+        for (String valid : validItems) {
+            if (valid.equalsIgnoreCase(cleaned)) {
+                return valid;
+            }
+        }
+
+        return "";
+    }
+
+    private JSONArray filterItemArray(
+            JSONArray original,
+            Set<String> validItems) throws Exception {
+
+        JSONArray filtered = new JSONArray();
+
+        if (original == null) {
+            return filtered;
+        }
+
+        for (int i = 0; i < original.length(); i++) {
+            String candidate = original.optString(i, "");
+
+            String verified = findExactItem(
+                    candidate,
+                    validItems
+            );
+
+            if (!verified.isEmpty()) {
+                filtered.put(verified);
+            }
+        }
+
+        return filtered;
+    }
+
+    // ==========================================
     // JSON NORMALIZATION
     // ==========================================
 
@@ -563,6 +678,7 @@ public class GeminiHelper {
         String cleaned = raw.trim();
 
         cleaned = cleaned.replace("```json", "");
+        cleaned = cleaned.replace("```JSON", "");
         cleaned = cleaned.replace("```", "");
         cleaned = cleaned.trim();
 
@@ -578,11 +694,9 @@ public class GeminiHelper {
         );
     }
 
-    /*
-     * Ensures the response always uses the structure
-     * expected by MlbbOverlayService.
-     */
-    private String normalizeAnalysis(JSONObject source) {
+    private String normalizeAnalysis(
+            JSONObject source,
+            Set<String> validItems) {
 
         try {
             JSONObject result = new JSONObject();
@@ -606,27 +720,51 @@ public class GeminiHelper {
 
             result.put("player_status", player);
 
+            JSONArray threats =
+                    source.optJSONArray("top_threats");
+
             result.put(
                     "top_threats",
-                    source.optJSONArray("top_threats") != null
-                            ? source.optJSONArray("top_threats")
-                            : new org.json.JSONArray()
+                    threats != null
+                            ? threats
+                            : new JSONArray()
             );
 
-            JSONObject build =
+            JSONObject originalBuild =
                     source.optJSONObject("recommended_build");
 
-            if (build == null) {
-                build = new JSONObject();
+            JSONObject build = new JSONObject();
 
-                build.put(
-                        "counter_items",
-                        new org.json.JSONArray()
-                );
+            JSONArray originalCounters =
+                    originalBuild != null
+                            ? originalBuild.optJSONArray("counter_items")
+                            : null;
 
-                build.put("damage_items", "");
-                build.put("reasoning", "");
-            }
+            String originalDamage =
+                    originalBuild != null
+                            ? originalBuild.optString("damage_items", "")
+                            : "";
+
+            String reasoning =
+                    originalBuild != null
+                            ? originalBuild.optString("reasoning", "")
+                            : "";
+
+            JSONArray verifiedCounters =
+                    filterItemArray(
+                            originalCounters,
+                            validItems
+                    );
+
+            String verifiedDamage =
+                    findExactItem(
+                            originalDamage,
+                            validItems
+                    );
+
+            build.put("counter_items", verifiedCounters);
+            build.put("damage_items", verifiedDamage);
+            build.put("reasoning", reasoning);
 
             result.put("recommended_build", build);
 
@@ -642,7 +780,35 @@ public class GeminiHelper {
 
         } catch (Exception e) {
             Log.e(TAG, "Normalization error", e);
-            return source.toString();
+
+            try {
+                JSONObject safe = new JSONObject();
+
+                safe.put(
+                        "player_status",
+                        source.optJSONObject("player_status") != null
+                                ? source.optJSONObject("player_status")
+                                : new JSONObject()
+                );
+
+                safe.put("top_threats", new JSONArray());
+
+                JSONObject build = new JSONObject();
+                build.put("counter_items", new JSONArray());
+                build.put("damage_items", "");
+                build.put("reasoning", "");
+
+                safe.put("recommended_build", build);
+                safe.put(
+                        "teamfight_strategy",
+                        "Unable to normalize analysis."
+                );
+
+                return safe.toString();
+
+            } catch (Exception ignored) {
+                return "{}";
+            }
         }
     }
 
@@ -667,7 +833,7 @@ public class GeminiHelper {
 
     private boolean isRateLimitError(Throwable t) {
 
-        String error = getErrorMessage(t).toLowerCase();
+        String error = getErrorMessage(t).toLowerCase(Locale.ROOT);
 
         return error.contains("429") ||
                 error.contains("resource_exhausted") ||
