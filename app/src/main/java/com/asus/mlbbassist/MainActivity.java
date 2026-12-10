@@ -27,8 +27,12 @@ public class MainActivity extends AppCompatActivity {
 
     private TextInputEditText etUsername;
     private TextInputEditText etKey1, etKey2, etKey3;
+    private TextInputEditText etGroqKey;
+
     private MaterialAutoCompleteTextView spinnerModel;
     private MaterialAutoCompleteTextView spinnerKeySelection;
+    private MaterialAutoCompleteTextView spinnerProvider;
+
     private TextView tvStatus;
     private KeyManager keyManager;
 
@@ -50,6 +54,11 @@ public class MainActivity extends AppCompatActivity {
             "Key 3"
     };
 
+    private final String[] providers = {
+            "Gemini",
+            "Groq"
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -61,9 +70,12 @@ public class MainActivity extends AppCompatActivity {
         etKey1 = findViewById(R.id.etKey1);
         etKey2 = findViewById(R.id.etKey2);
         etKey3 = findViewById(R.id.etKey3);
+        etGroqKey = findViewById(R.id.etGroqKey);
 
         spinnerModel = findViewById(R.id.spinnerModel);
         spinnerKeySelection = findViewById(R.id.spinnerKeySelection);
+        spinnerProvider = findViewById(R.id.spinnerProvider);
+
         tvStatus = findViewById(R.id.tvStatus);
 
         Button btnTestKeys = findViewById(R.id.btnTestKeys);
@@ -75,6 +87,11 @@ public class MainActivity extends AppCompatActivity {
 
         setupSpinner();
         loadSavedData();
+
+        spinnerProvider.setOnItemClickListener((parent, view, position, id) -> {
+            saveData();
+            updateProviderVisibility();
+        });
 
         btnTestKeys.setOnClickListener(v -> testKeys());
         btnToggleOverlay.setOnClickListener(v -> toggleOverlay());
@@ -102,28 +119,33 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupSpinner() {
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+        spinnerModel.setAdapter(new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_dropdown_item_1line,
                 models
-        );
+        ));
 
-        spinnerModel.setAdapter(adapter);
-
-        ArrayAdapter<String> keyAdapter = new ArrayAdapter<>(
+        spinnerKeySelection.setAdapter(new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_dropdown_item_1line,
                 keys
-        );
+        ));
 
-        spinnerKeySelection.setAdapter(keyAdapter);
+        spinnerProvider.setAdapter(new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_dropdown_item_1line,
+                providers
+        ));
     }
 
     private void loadSavedData() {
         etUsername.setText(keyManager.getUsername());
+
         etKey1.setText(keyManager.getKey(0));
         etKey2.setText(keyManager.getKey(1));
         etKey3.setText(keyManager.getKey(2));
+
+        etGroqKey.setText(keyManager.getGroqKey());
 
         String savedModel = keyManager.getModel();
 
@@ -151,7 +173,43 @@ public class MainActivity extends AppCompatActivity {
             spinnerKeySelection.setText(keys[0], false);
         }
 
+        String provider = keyManager.getProvider();
+
+        if (!provider.equals("Groq") && !provider.equals("Gemini")) {
+            provider = "Gemini";
+        }
+
+        spinnerProvider.setText(provider, false);
+
+        updateProviderVisibility();
         updateStatusLabel();
+    }
+
+    private void updateProviderVisibility() {
+        String provider = spinnerProvider.getText().toString();
+
+        boolean useGroq = provider.equals("Groq");
+
+        etGroqKey.setVisibility(
+                useGroq ? android.view.View.VISIBLE : android.view.View.GONE
+        );
+
+        if (etGroqKey.getParent() instanceof android.view.View) {
+            android.view.View parent =
+                    (android.view.View) etGroqKey.getParent();
+
+            parent.setVisibility(
+                    useGroq ? android.view.View.VISIBLE : android.view.View.GONE
+            );
+        }
+
+        spinnerModel.setVisibility(
+                useGroq ? android.view.View.GONE : android.view.View.VISIBLE
+        );
+
+        spinnerKeySelection.setVisibility(
+                useGroq ? android.view.View.GONE : android.view.View.VISIBLE
+        );
     }
 
     private void saveData() {
@@ -162,6 +220,10 @@ public class MainActivity extends AppCompatActivity {
                 etKey2.getText().toString(),
                 etKey3.getText().toString()
         );
+
+        keyManager.saveGroqKey(etGroqKey.getText().toString());
+
+        keyManager.saveProvider(spinnerProvider.getText().toString());
 
         keyManager.saveModel(spinnerModel.getText().toString());
 
@@ -206,16 +268,39 @@ public class MainActivity extends AppCompatActivity {
     private void testKeys() {
         saveData();
 
+        String provider = keyManager.getProvider();
+
+        if (provider.equals("Groq")) {
+            if (!keyManager.isGroqKeySet()) {
+                Toast.makeText(
+                        this,
+                        "Please enter Groq API Key",
+                        Toast.LENGTH_LONG
+                ).show();
+                return;
+            }
+
+            tvStatus.setText("Groq key saved. Connection test will be enabled after GroqHelper integration.");
+
+            Toast.makeText(
+                    this,
+                    "Groq API key saved. Connection test is not implemented yet.",
+                    Toast.LENGTH_LONG
+            ).show();
+
+            return;
+        }
+
         if (!keyManager.areKeysSet()) {
             Toast.makeText(
                     this,
-                    "Please enter at least one API key",
+                    "Please enter at least one Gemini API key",
                     Toast.LENGTH_SHORT
             ).show();
             return;
         }
 
-        tvStatus.setText("Validating API Key...");
+        tvStatus.setText("Validating Gemini API Key...");
 
         GeminiHelper helper = new GeminiHelper(keyManager);
 
@@ -288,6 +373,7 @@ public class MainActivity extends AppCompatActivity {
                     intent,
                     REQUEST_OVERLAY_PERMISSION
             );
+
             return;
         }
 
