@@ -1,5 +1,4 @@
 
-<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -61,6 +60,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="text" />
+
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.button.MaterialButton
@@ -99,6 +99,7 @@
                             android:layout_height="wrap_content"
                             android:inputType="none"
                             android:text="Gemini" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
@@ -123,6 +124,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="textPassword" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
@@ -147,6 +149,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="textPassword" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
@@ -162,6 +165,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="textPassword" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
@@ -177,6 +181,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="textPassword" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
@@ -201,6 +206,7 @@
                             android:layout_height="wrap_content"
                             android:inputType="none"
                             android:text="Key 1" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
@@ -225,6 +231,7 @@
                             android:layout_height="wrap_content"
                             android:inputType="none"
                             android:text="gemini-3-flash-preview" />
+
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <Button
@@ -248,6 +255,7 @@
                 </LinearLayout>
 
             </LinearLayout>
+
         </com.google.android.material.card.MaterialCardView>
 
         <Button
@@ -264,4 +272,5 @@
             android:textColor="@color/colorOnPrimary" />
 
     </LinearLayout>
+
 </ScrollView>
