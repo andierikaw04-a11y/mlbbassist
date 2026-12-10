@@ -91,6 +91,16 @@ public class MainActivity extends AppCompatActivity {
         spinnerProvider.setOnItemClickListener((parent, view, position, id) -> {
             saveData();
             updateProviderVisibility();
+            updateStatusLabel();
+        });
+
+        spinnerModel.setOnItemClickListener((parent, view, position, id) -> {
+            saveData();
+        });
+
+        spinnerKeySelection.setOnItemClickListener((parent, view, position, id) -> {
+            saveData();
+            updateStatusLabel();
         });
 
         btnTestKeys.setOnClickListener(v -> testKeys());
@@ -223,9 +233,17 @@ public class MainActivity extends AppCompatActivity {
 
         keyManager.saveGroqKey(etGroqKey.getText().toString());
 
-        keyManager.saveProvider(spinnerProvider.getText().toString());
+        String provider = spinnerProvider.getText().toString();
 
-        keyManager.saveModel(spinnerModel.getText().toString());
+        if (provider.equals("Gemini") || provider.equals("Groq")) {
+            keyManager.saveProvider(provider);
+        }
+
+        String model = spinnerModel.getText().toString();
+
+        if (!model.isEmpty()) {
+            keyManager.saveModel(model);
+        }
 
         String selectedKey = spinnerKeySelection.getText().toString();
 
@@ -241,9 +259,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateStatusLabel() {
-        tvStatus.setText(
-                "Active Key Index: " + keyManager.getActiveKeyIndex()
-        );
+        String provider = keyManager.getProvider();
+
+        if (provider.equals("Groq")) {
+            tvStatus.setText(
+                    keyManager.isGroqKeySet()
+                            ? "Provider: Groq | API Key Saved"
+                            : "Provider: Groq | API Key Not Set"
+            );
+        } else {
+            tvStatus.setText(
+                    "Provider: Gemini | Active Key: "
+                            + (keyManager.getActiveKeyIndex() + 1)
+            );
+        }
     }
 
     @Override
@@ -272,31 +301,63 @@ public class MainActivity extends AppCompatActivity {
 
         if (provider.equals("Groq")) {
             if (!keyManager.isGroqKeySet()) {
+                tvStatus.setText("Groq API Key belum diisi.");
+
                 Toast.makeText(
                         this,
                         "Please enter Groq API Key",
                         Toast.LENGTH_LONG
                 ).show();
+
                 return;
             }
 
-            tvStatus.setText("Groq key saved. Connection test will be enabled after GroqHelper integration.");
+            tvStatus.setText("Connecting to Groq...");
 
-            Toast.makeText(
-                    this,
-                    "Groq API key saved. Connection test is not implemented yet.",
-                    Toast.LENGTH_LONG
-            ).show();
+            GroqHelper helper = new GroqHelper(keyManager);
+
+            helper.validateKey(new GroqHelper.Callback() {
+                @Override
+                public void onSuccess(String result, long duration) {
+                    runOnUiThread(() -> {
+                        tvStatus.setText(
+                                "Groq Connected | " + duration + " ms"
+                        );
+
+                        Toast.makeText(
+                                MainActivity.this,
+                                "Groq connection successful!",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    });
+                }
+
+                @Override
+                public void onError(String error, boolean isRateLimit) {
+                    runOnUiThread(() -> {
+                        tvStatus.setText("Groq Failed: " + error);
+
+                        Toast.makeText(
+                                MainActivity.this,
+                                "Groq Error: " + error,
+                                Toast.LENGTH_LONG
+                        ).show();
+                    });
+                }
+            });
 
             return;
         }
 
         if (!keyManager.areKeysSet()) {
+            tvStatus.setText("Gemini API Key belum diisi.");
+
             Toast.makeText(
                     this,
                     "Please enter at least one Gemini API key",
                     Toast.LENGTH_SHORT
             ).show();
+
             return;
         }
 
@@ -449,7 +510,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
         } else if (requestCode == REQUEST_MEDIA_PROJECTION) {
-            if (resultCode == RESULT_OK) {
+            if (resultCode == RESULT_OK && data != null) {
                 startOverlayService(resultCode, data);
             } else {
                 Toast.makeText(
