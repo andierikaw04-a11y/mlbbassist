@@ -102,6 +102,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
+                        android:id="@+id/tvGroqTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Groq API Configuration"
@@ -110,6 +111,7 @@
                         android:layout_marginBottom="8dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutGroqKey"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Groq API Key"
@@ -124,6 +126,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
+                        android:id="@+id/tvGeminiTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Gemini API Keys"
@@ -132,6 +135,7 @@
                         android:layout_marginBottom="8dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutKey1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="API Key 1 (Primary)"
@@ -146,6 +150,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutKey2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="API Key 2"
@@ -160,6 +165,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutKey3"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="API Key 3"
@@ -174,6 +180,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
+                        android:id="@+id/tvActiveKeyTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Active Gemini API Key"
@@ -182,6 +189,7 @@
                         android:layout_marginBottom="8dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutKeySelection"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
@@ -196,6 +204,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
+                        android:id="@+id/tvModelTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Gemini AI Model"
@@ -204,6 +213,7 @@
                         android:layout_marginBottom="8dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutModel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
